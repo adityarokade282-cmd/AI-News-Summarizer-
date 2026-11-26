@@ -1,0 +1,176 @@
+{
+  "name": "AI News Summarizer - Daily Digest",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "86b9b1bf-dcc8-4d3a-8413-66ca17a9e58f",
+      "name": "Manual Test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "e731ba2a-24b0-4aff-834d-4655ca4d405b",
+      "name": "Daily at 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://news.google.com/rss/search?q=artificial+intelligence+OR+generative+AI+OR+machine+learning&hl=en-IN&gl=IN&ceid=IN:en",
+        "options": {}
+      },
+      "id": "9d22fde6-fe68-42a8-9266-297876aca1c5",
+      "name": "Fetch AI News (Google News RSS)",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const articles = $input.all().map((item, index) => { const a=item.json; return {number:index+1,title:a.title||'Untitled',link:a.link||a.guid||'',published:a.isoDate||a.pubDate||'Date not provided',description:a.contentSnippet||a.description||a.content||''}; }).filter(a=>a.title||a.description).slice(0,12);\nif (!articles.length) throw new Error('No RSS articles found. Try again later or check the RSS URL.');\nconst articlesText=articles.map(a=>`${a.number}. ${a.title}\\nPublished: ${a.published}\\nDescription: ${String(a.description).replace(/<[^>]*>/g,' ').slice(0,1200)}\\nLink: ${a.link}`).join('\\n\\n');\nreturn [{json:{articleCount:articles.length,articlesText}}];"
+      },
+      "id": "c8d84773-14f7-4e21-804b-c4353e1f2d41",
+      "name": "Prepare News Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent\n",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": ""
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { contents: [{ parts: [{ text: 'You are an AI news editor. Create a concise daily AI news digest in simple English. Include a title and date, the 5 most important stories with 2-3 sentence summaries and source links, 3 key takeaways, and a short What to Watch section. Do not invent facts; use only supplied information. Articles:\\n\\n' + $json.articlesText }] }], generationConfig: { maxOutputTokens: 1800 } } }}",
+        "options": {}
+      },
+      "id": "9871df4e-01ca-474f-84e2-2fb5c702a822",
+      "name": "Generate AI News Summary (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        96
+      ],
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const response=$input.first().json; const summary=response.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('\\n')||response.text||''; if(!summary) return [{json:{status:'No summary text found',rawResponse:response}}]; return [{json:{status:'success',generatedAt:new Date().toISOString(),summary}}];"
+      },
+      "id": "56ee6372-41f2-46dd-b6c0-bc7059a11aad",
+      "name": "Display Final News Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        96
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Test": {
+      "main": [
+        [
+          {
+            "node": "Fetch AI News (Google News RSS)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily at 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Fetch AI News (Google News RSS)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch AI News (Google News RSS)": {
+      "main": [
+        [
+          {
+            "node": "Prepare News Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare News Digest": {
+      "main": [
+        [
+          {
+            "node": "Generate AI News Summary (Gemini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate AI News Summary (Gemini)": {
+      "main": [
+        [
+          {
+            "node": "Display Final News Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "b1dc6f71-12b3-4981-9036-dea5deaf4e8b",
+  "meta": {
+    "instanceId": "90036cc8f7ed14d7779096f019ecc0949ab09ed17b3987c78c8a5a91d3c018d5"
+  },
+  "nodeGroups": [],
+  "id": "edWvwwjG4Zm64qMB",
+  "tags": []
+}
